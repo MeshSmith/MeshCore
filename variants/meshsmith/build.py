@@ -67,6 +67,9 @@ def build_target(config, target, platform, jobs, output):
     core = Path(env.get("PLATFORMIO_CORE_DIR", Path.home() / ".platformio"))
     if chip != "nrf52":
         env["PLATFORMIO_PACKAGES_DIR"] = str(core / "meshsmith-packages" / chip)
+    # PlatformIO invalidates the whole build directory when package configuration
+    # changes. Keep that directory separate too, including its project checksum.
+    env["PLATFORMIO_BUILD_DIR"] = str(ROOT / ".pio" / ("meshsmith-build-" + chip))
     date = datetime.now(timezone.utc).strftime("%d-%b-%Y")
     env["PLATFORMIO_BUILD_FLAGS"] = (
         env.get("PLATFORMIO_BUILD_FLAGS", "")
@@ -74,7 +77,7 @@ def build_target(config, target, platform, jobs, output):
     )
     command = pio_command() + ["run", "-e", target, "-j", str(jobs)]
     run(command, env)
-    build_dir = ROOT / ".pio" / "build" / target
+    build_dir = Path(env["PLATFORMIO_BUILD_DIR"]) / target
     if platform == "esp32":
         merged = build_dir / "firmware-merged.bin"
         merged.unlink(missing_ok=True)
