@@ -48,5 +48,3 @@ public:
     return "MeshSmith Photon C6";
   }
 };
-
-

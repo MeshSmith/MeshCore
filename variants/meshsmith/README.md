@@ -40,6 +40,8 @@ python variants/meshsmith/build.py --board photon-nrf52
 python variants/meshsmith/build.py --board ethermesh
 python variants/meshsmith/build.py --list
 python variants/meshsmith/build.py --check
+python variants/meshsmith/build.py --check-artifacts
+python variants/meshsmith/build.py --zip
 ```
 
 Use `--target <exact environment name>` to rebuild one target, or `--jobs 4` to
@@ -50,6 +52,9 @@ Each target includes SHA-256 checksums and a manifest identifying the upstream
 release, source commit, dirty state, build date and files. Firmware version strings
 contain the official version without an appended commit hash; the manifest retains
 source traceability. A manifest is written only after every required output exists.
+`--check-artifacts` checks the files, hashes and clean source commit without
+rebuilding. `--zip` performs the same checks and bundles the existing files for
+testing or a later release. Both can be limited with `--board`.
 
 | Board | Fresh install | Update |
 | --- | --- | --- |
