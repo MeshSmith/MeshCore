@@ -1,0 +1,32 @@
+{
+  "version": "v1.17.1",
+  "upstream_tag": "companion-v1.17.1",
+  "upstream_commit": "d92964352441e53b93e8667b802e04f6e072b39e",
+  "boards": {
+    "photon-c6": {
+      "platform": "esp32",
+      "targets": [
+        "meshsmith_photon_c6_companion_radio_ble",
+        "meshsmith_photon_c6_companion_radio_ble_extant",
+        "meshsmith_photon_c6_repeater",
+        "meshsmith_photon_c6_repeater_extant",
+        "meshsmith_photon_c6_kiss_modem"
+      ]
+    },
+    "photon-nrf52": {
+      "platform": "nrf52",
+      "targets": [
+        "meshsmith_photon_nrf_companion_radio_ble",
+        "meshsmith_photon_nrf_repeater",
+        "meshsmith_photon_nrf_kiss_modem"
+      ]
+    },
+    "ethermesh": {
+      "platform": "esp32",
+      "targets": [
+        "EtherMesh_1W_companion_radio_ethernet",
+        "EtherMesh_1W_repeater"
+      ]
+    }
+  }
+}
