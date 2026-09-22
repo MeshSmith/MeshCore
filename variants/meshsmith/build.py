@@ -9,6 +9,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = Path(__file__).with_name("release.json")
@@ -52,6 +53,8 @@ def run(args, env=None):
 
 def build_target(config, target, platform, jobs, output):
     version = config["version"]
+    source_commit = git("rev-parse", "HEAD")
+    source_dirty = bool(git("status", "--porcelain"))
     output.mkdir(parents=True, exist_ok=True)
     # Remove only this target's prior package so failed builds cannot look complete.
     for item in output.iterdir():
@@ -96,8 +99,9 @@ def build_target(config, target, platform, jobs, output):
     manifest = {
         "version": version, "target": target, "platform": platform,
         "upstream_tag": config["upstream_tag"], "upstream_commit": config["upstream_commit"],
-        "source_commit": git("rev-parse", "HEAD"),
-        "source_dirty": bool(git("status", "--porcelain")),
+        "source_commit": source_commit,
+        "source_dirty": (source_dirty or bool(git("status", "--porcelain"))
+                         or source_commit != git("rev-parse", "HEAD")),
         "built_at": datetime.now(timezone.utc).isoformat(),
         "hardware_verified": False, "files": files,
     }
@@ -107,6 +111,28 @@ def build_target(config, target, platform, jobs, output):
     print(f"Packaged {target}: {output}", flush=True)
 
 
+def verify_artifacts(config, selected, output):
+    commit = git("rev-parse", "HEAD")
+    for target, platform in selected:
+        directory = output / target
+        manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+        expected = {"version": config["version"], "target": target, "platform": platform,
+                    "upstream_commit": config["upstream_commit"], "source_commit": commit,
+                    "source_dirty": False}
+        for key, value in expected.items():
+            if manifest.get(key) != value:
+                raise RuntimeError(f"{target}: {key} does not match this clean source commit; rebuild")
+        suffixes = [".bin", "-merged.bin"] if platform == "esp32" else [".uf2", ".zip"]
+        names = {f"{target}-{config['version']}{suffix}" for suffix in suffixes}
+        if {f["name"] for f in manifest["files"]} != names or len(manifest["files"]) != len(names):
+            raise RuntimeError(f"{target}: incomplete or unexpected artifact list")
+        for item in manifest["files"]:
+            data = (directory / item["name"]).read_bytes()
+            if len(data) != item["bytes"] or hashlib.sha256(data).hexdigest() != item["sha256"]:
+                raise RuntimeError(f"{target}: checksum mismatch for {item['name']}")
+    print(f"Verified {len(selected)} artifact sets from {commit[:12]}. Hardware testing is still required.")
+
+
 def main():
     config = json.loads(CONFIG.read_text(encoding="utf-8"))
     parser = argparse.ArgumentParser(description=__doc__)
@@ -114,6 +140,8 @@ def main():
     parser.add_argument("--target", help="Build one exact target instead of a complete board")
     parser.add_argument("--check", action="store_true", help="Only verify upstream isolation")
     parser.add_argument("--list", action="store_true", help="List selected targets")
+    parser.add_argument("--check-artifacts", action="store_true", help="Verify complete files, hashes and clean source provenance")
+    parser.add_argument("--zip", action="store_true", help="Verify and zip existing artifacts without rebuilding")
     parser.add_argument("--jobs", type=int, default=min(os.cpu_count() or 2, 8))
     args = parser.parse_args()
     if args.jobs < 1:
@@ -130,6 +158,18 @@ def main():
     if args.check:
         return
     output = ROOT / "out" / "meshsmith" / config["version"]
+    if args.check_artifacts or args.zip:
+        verify_artifacts(config, selected, output)
+        if args.zip:
+            archive = output / f"meshsmith-{args.board}-{config['version']}-{git('rev-parse', '--short', 'HEAD')}.zip"
+            with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
+                bundle.write(Path(__file__).with_name("README.md"), "README.md")
+                for target, _ in selected:
+                    for path in sorted((output / target).iterdir()):
+                        if path.is_file():
+                            bundle.write(path, str(path.relative_to(output)))
+            print(archive)
+        return
     failures = []
     for target, platform in selected:
         try:
@@ -145,5 +185,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (RuntimeError, subprocess.CalledProcessError) as error:
+    except (RuntimeError, subprocess.CalledProcessError, OSError, ValueError) as error:
         sys.exit(str(error))
