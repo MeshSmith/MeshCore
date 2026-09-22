@@ -1,0 +1,42 @@
+name: Build MeshSmith test firmware
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['codex/meshsmith-v*']
+  pull_request:
+    branches: ['codex/meshsmith-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.board }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [photon-c6, photon-nrf52, ethermesh]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Install PlatformIO
+        run: python -m pip install platformio==6.1.19
+      - name: Test EtherMesh transport
+        if: matrix.board == 'ethermesh'
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -I variants/meshsmith/tests/mocks -I src -I variants/ethermesh_1w variants/meshsmith/tests/test_ethermesh_tcp.cpp -o /tmp/meshsmith-tcp-test
+          /tmp/meshsmith-tcp-test
+      - name: Verify upstream isolation and build board firmware
+        run: python variants/meshsmith/build.py --board ${{ matrix.board }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: meshsmith-${{ matrix.board }}-${{ github.sha }}
+          path: out/meshsmith/
+          if-no-files-found: error
+          retention-days: 90
