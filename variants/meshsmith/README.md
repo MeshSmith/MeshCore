@@ -58,7 +58,7 @@ testing or a later release. Both can be limited with `--board`.
 
 | Board | Fresh install | Update |
 | --- | --- | --- |
-| Photon C6 | `*-merged.bin`, flash at address 0 | application `.bin` with the appropriate serial uploader |
+| Photon C6 | `*-merged.bin`, flash at address 0 | application `.bin` with the appropriate serial uploader, or on-demand Wi-Fi OTA for repeaters |
 | Photon nRF52 | `.uf2` via the board's UF2 bootloader | `.uf2` or Nordic DFU `.zip` |
 | EtherMesh 1W | `*-merged.bin`, flash at address 0 | application `.bin` through the repeater's Ethernet OTA page |
 
@@ -77,9 +77,16 @@ and checksums for the files tested, then check each board:
 - Photon nRF52: battery operation, charging, low-voltage shutdown/wakeup and DFU.
 - EtherMesh companion: DHCP address, TCP port 5000, MeshCore client connection,
   messages, cable disconnect/reconnect and replacement of a connected client.
-- EtherMesh repeater: LoRa traffic, admin access, start OTA with the normal `ota`
+- EtherMesh repeater: LoRa traffic, admin access, start OTA with the normal `start ota`
   command, browse the returned Ethernet URL, upload the application `.bin`, reboot
   and verify the version. OTA starts on request, not automatically at boot.
+- Photon C6 repeater: run `start ota`, join `MeshCore-OTA`, open the returned
+  `/update` URL, and upload the application `.bin` (never the merged image).
+  Confirm HTTP success, automatic reboot, version, and preserved settings.
+  Wi-Fi OTA runs only after the command and stops at reboot. The standard C6
+  uses its onboard 2.4 GHz antenna; extant requires an attached external antenna.
+  Repeater builds pin Arduino 3.3.8 / IDF 5.5.4 for bounded I2C bus recovery;
+  companion and KISS builds retain the upstream SDK.
 - All repeaters: advertisements, forwarding, stored settings and power cycle.
 - KISS modems: host connection and transmit/receive framing.
 

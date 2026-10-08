@@ -9,6 +9,10 @@ class XiaoC6Board : public ESP32Board {
   bool _fuel_gauge_detected = false;
 
 public:
+#ifdef MESHSMITH_PHOTON_OTA
+  bool startOTAUpdate(const char* id, char reply[]) override;
+#endif
+
   void begin() {
     ESP32Board::begin();
 
