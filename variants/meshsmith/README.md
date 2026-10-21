@@ -73,7 +73,9 @@ ESP32-P4 v1.3 and v3.2 require separate binaries, including separate bootloaders
 See [Espressif PCN202600801](https://www.espressif.com/sites/default/files/pcn_downloads/PCN202600801_ESP32-P4_Chip_Revision_v3.2_Upgrade_Chip_Revision_v1.3_Demand_Collection_and_EOL_Plan_Description.pdf)
 and the [v3.x migration guide](https://documentation.espressif.com/esp32-p4-chip-revision-v3.x_user_guide_en.html).
 Both builds use the same EtherMesh sources, pin mappings, UART console, 16 MB
-partition layout, 360 MHz CPU, 80 MHz QIO flash and 200 MHz PSRAM settings.
+partition layout, 80 MHz QIO flash and 200 MHz PSRAM settings. The ES SDK uses
+a 360 MHz CPU clock; the production P4 SDK requires 400 MHz. These defaults
+come from each installed SDK's `CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ` setting.
 The pinned pioarduino `55.03.38-1` supplies Arduino 3.3.8 / ESP-IDF 5.5.4.
 
 | Silicon | Companion environment | Repeater environment | Board / SDK variant | SDK revision range |

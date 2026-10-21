@@ -29,6 +29,12 @@ if sdk_path.parent.resolve() not in include_paths:
     raise RuntimeError("Selected P4 SDK configuration is absent from compiler include paths")
 sdk_bytes = sdk_path.read_bytes()
 defines = dict(re.findall(r"^#define\s+(\w+)\s+(\d+)\s*$", sdk_bytes.decode(), re.MULTILINE))
+cpu_frequency_hz = int(env.subst("$BOARD_F_CPU").strip().rstrip("uUlL"), 0)
+sdk_cpu_frequency_hz = int(defines["CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ"]) * 1000000
+if cpu_frequency_hz != sdk_cpu_frequency_hz:
+    raise RuntimeError(
+        f"{env['PIOENV']}: CPU frequency {cpu_frequency_hz} Hz does not match "
+        f"selected {variant} SDK requirement {sdk_cpu_frequency_hz} Hz")
 minimum = int(defines["CONFIG_ESP32P4_REV_MIN_FULL"])
 maximum = int(defines["CONFIG_ESP32P4_REV_MAX_FULL"])
 is_es = defines.get("CONFIG_ESP32P4_SELECTS_REV_LESS_V3") == "1"
@@ -44,8 +50,10 @@ flash_images = [{"offset": int(str(offset), 0), "path": env.subst(str(path))}
                 for offset, path in env.get("FLASH_EXTRA_IMAGES", [])]
 evidence = {
     "target": env["PIOENV"], "board": env.subst("$BOARD"), "chip_variant": variant,
+    "cpu_frequency_hz": cpu_frequency_hz,
     "sdk": {"path": str(sdk_path), "sha256": hashlib.sha256(sdk_bytes).hexdigest(),
-            "revision_min": minimum, "revision_max": maximum, "selects_rev_less_v3": is_es},
+            "revision_min": minimum, "revision_max": maximum, "selects_rev_less_v3": is_es,
+            "cpu_frequency_hz": sdk_cpu_frequency_hz},
     "bootloader_elf": str(boot_elf),
     "bootloader_elf_sha256": hashlib.sha256(boot_elf.read_bytes()).hexdigest(),
     "flash_images": flash_images,
