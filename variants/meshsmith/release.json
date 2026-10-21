@@ -1,7 +1,7 @@
 {
-  "version": "v1.17.1",
-  "upstream_tag": "companion-v1.17.1",
-  "upstream_commit": "d92964352441e53b93e8667b802e04f6e072b39e",
+  "version": "v1.18.0",
+  "upstream_tag": "companion-v1.18.0",
+  "upstream_commit": "81dbae592ffad40b4212bc0b37e82b38da08f4bc",
   "boards": {
     "photon-c6": {
       "platform": "esp32",
@@ -25,7 +25,9 @@
       "platform": "esp32",
       "targets": [
         "EtherMesh_1W_companion_radio_ethernet",
-        "EtherMesh_1W_repeater"
+        "EtherMesh_1W_repeater",
+        "EtherMesh_1W_r3_companion_radio_ethernet",
+        "EtherMesh_1W_r3_repeater"
       ]
     }
   }

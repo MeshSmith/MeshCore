@@ -3,9 +3,9 @@ name: Build MeshSmith test firmware
 on:
   workflow_dispatch:
   push:
-    branches: ['codex/meshsmith-v*']
+    branches: ['codex/meshsmith-v*', 'codex/ethermesh-v1.18-p4-revisions']
   pull_request:
-    branches: ['codex/meshsmith-v*']
+    branches: ['codex/meshsmith-v*', 'codex/ethermesh-v1.18-p4-revisions']
 
 permissions:
   contents: read
@@ -30,6 +30,7 @@ jobs:
       - name: Test EtherMesh transport
         if: matrix.board == 'ethermesh'
         run: |
+          python -B -m unittest discover -s variants/meshsmith/tests -p test_p4_artifacts.py -v
           g++ -std=c++17 -Wall -Wextra -Werror -I variants/meshsmith/tests/mocks -I src -I variants/ethermesh_1w variants/meshsmith/tests/test_ethermesh_tcp.cpp -o /tmp/meshsmith-tcp-test
           /tmp/meshsmith-tcp-test
       - name: Verify upstream isolation and build board firmware

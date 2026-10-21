@@ -11,6 +11,10 @@ import subprocess
 import sys
 import zipfile
 
+# Keep helper imports from creating untracked files that taint build provenance.
+sys.dont_write_bytecode = True
+from p4_artifacts import SCHEMA_VERSION, TARGETS as P4_TARGETS, package_metadata, verify_metadata
+
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = Path(__file__).with_name("release.json")
 ALLOWED = (
@@ -52,6 +56,8 @@ def run(args, env=None):
 
 
 def build_target(config, target, platform, jobs, output):
+    if target.startswith("EtherMesh") and target not in P4_TARGETS:
+        raise RuntimeError(f"EtherMesh target has no silicon compatibility definition: {target}")
     version = config["version"]
     source_commit = git("rev-parse", "HEAD")
     source_dirty = bool(git("status", "--porcelain"))
@@ -91,6 +97,7 @@ def build_target(config, target, platform, jobs, output):
              "-c", "-o", uf2, "-f", "0xADA52840"], env)
         sources = [uf2, build_dir / "firmware.zip"]
     files = []
+    p4_metadata = package_metadata(target, build_dir) if target in P4_TARGETS else {}
     for source in sources:
         if not source.is_file() or not source.stat().st_size:
             raise RuntimeError(f"Missing build output: {source}")
@@ -100,6 +107,7 @@ def build_target(config, target, platform, jobs, output):
         files.append({"name": destination.name, "bytes": destination.stat().st_size,
                       "sha256": hashlib.sha256(destination.read_bytes()).hexdigest()})
     manifest = {
+        "schema_version": SCHEMA_VERSION,
         "version": version, "target": target, "platform": platform,
         "upstream_tag": config["upstream_tag"], "upstream_commit": config["upstream_commit"],
         "source_commit": source_commit,
@@ -107,6 +115,7 @@ def build_target(config, target, platform, jobs, output):
                          or source_commit != git("rev-parse", "HEAD")),
         "built_at": datetime.now(timezone.utc).isoformat(),
         "hardware_verified": False, "files": files,
+        **p4_metadata,
     }
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     (output / "SHA256SUMS").write_text(
@@ -117,6 +126,8 @@ def build_target(config, target, platform, jobs, output):
 def verify_artifacts(config, selected, output):
     commit = git("rev-parse", "HEAD")
     for target, platform in selected:
+        if target.startswith("EtherMesh") and target not in P4_TARGETS:
+            raise RuntimeError(f"EtherMesh target has no silicon compatibility definition: {target}")
         directory = output / target
         manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
         expected = {"version": config["version"], "target": target, "platform": platform,
@@ -133,6 +144,10 @@ def verify_artifacts(config, selected, output):
             data = (directory / item["name"]).read_bytes()
             if len(data) != item["bytes"] or hashlib.sha256(data).hexdigest() != item["sha256"]:
                 raise RuntimeError(f"{target}: checksum mismatch for {item['name']}")
+        if target in P4_TARGETS:
+            stem = f"{target}-{config['version']}"
+            verify_metadata(target, manifest, (directory / (stem + ".bin")).read_bytes(),
+                            (directory / (stem + "-merged.bin")).read_bytes())
     print(f"Verified {len(selected)} artifact sets from {commit[:12]}. Hardware testing is still required.")
 
 

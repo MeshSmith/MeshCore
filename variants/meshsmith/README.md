@@ -7,8 +7,9 @@ One branch per official MeshCore release line, with all three boards together:
 | `codex/meshsmith-v1.15` | v1.15.0 | Photon C6, Photon nRF52, EtherMesh 1W |
 | `codex/meshsmith-v1.16` | v1.16.0 | Photon C6, Photon nRF52, EtherMesh 1W |
 | `codex/meshsmith-v1.17` | v1.17.1 | Photon C6, Photon nRF52, EtherMesh 1W |
+| `codex/ethermesh-v1.18-p4-revisions` | v1.18.0 | Photon C6, Photon nRF52, EtherMesh 1W (ES and production P4) |
 
-Use **1.17** for current testing. The other lines retain the same board layout for
+Use **1.18** for current EtherMesh testing. The other lines retain the same board layout for
 older-release comparisons. `release.json` pins the exact upstream commit for the
 checked-out branch. PowerSaving fork changes are excluded. Old branches remain
 available as historical references until the new firmware has passed device tests.
@@ -29,9 +30,9 @@ Install Python 3.10+ and PlatformIO Core 6.1.19. From the repository root:
 python variants/meshsmith/build.py
 ```
 
-This builds **ten targets**: BLE companion, repeater and KISS modem for each Photon;
+This builds **twelve targets**: BLE companion, repeater and KISS modem for each Photon;
 external BLE/Wi-Fi antenna companion and repeater for Photon C6; Ethernet companion
-and repeater for EtherMesh. It continues after a failed target and reports failure
+and repeater for each EtherMesh silicon family. It continues after a failed target and reports failure
 if any target fails. It never flashes a device or publishes a release.
 
 ```text
@@ -66,6 +67,57 @@ The C6 `extant` builds select the XIAO **2.4 GHz antenna** for Bluetooth/Wi-Fi;
 they do not select the LoRa antenna. Attach the external 2.4 GHz antenna when using
 those builds. The nRF52 UF2 files assume a compatible existing bootloader/SoftDevice.
 
+## EtherMesh P4 silicon selection
+
+ESP32-P4 v1.3 and v3.2 require separate binaries, including separate bootloaders.
+See [Espressif PCN202600801](https://www.espressif.com/sites/default/files/pcn_downloads/PCN202600801_ESP32-P4_Chip_Revision_v3.2_Upgrade_Chip_Revision_v1.3_Demand_Collection_and_EOL_Plan_Description.pdf)
+and the [v3.x migration guide](https://documentation.espressif.com/esp32-p4-chip-revision-v3.x_user_guide_en.html).
+Both builds use the same EtherMesh sources, pin mappings, UART console, 16 MB
+partition layout, 360 MHz CPU, 80 MHz QIO flash and 200 MHz PSRAM settings.
+The pinned pioarduino `55.03.38-1` supplies Arduino 3.3.8 / ESP-IDF 5.5.4.
+
+| Silicon | Companion environment | Repeater environment | Board / SDK variant | SDK revision range |
+| --- | --- | --- | --- | --- |
+| ES / old P4 | `EtherMesh_1W_companion_radio_ethernet` | `EtherMesh_1W_repeater` | `esp32-p4-evboard` / `esp32p4_es` | 1 through 199 |
+| Production P4 | `EtherMesh_1W_r3_companion_radio_ethernet` | `EtherMesh_1W_r3_repeater` | `esp32-p4_r3-evboard` / `esp32p4` | 301 through 399 |
+
+Revision integers use `major * 100 + minor`: v1.3 is 103 and v3.2 is 302.
+The ranges come from the selected SDK, not the broad board label “pre rev.300”.
+Revisions 0, 200–300, unknown revisions and future silicon outside these ranges
+must not select either image automatically. Build success is not a hardware
+compatibility certification for every revision in the SDK's supported range.
+
+`--board ethermesh` builds all four environments. Existing ES filenames remain
+`EtherMesh_1W_<role>-v1.18.0[-merged].bin`; production names insert `_r3` before
+the role, for example `EtherMesh_1W_r3_repeater-v1.18.0-merged.bin`.
+Use the complete merged image at offset 0 for a fresh install. Application-only
+updates are for a board already running the matching silicon family's bootloader.
+Never use an application-only update to switch between silicon families.
+
+Per-target manifests use `schema_version: 2` and a `hardware` object with `chip`,
+`chip_variant`, `board`, `revision_min`, `revision_max`, `revision_encoding`,
+`merged_flash_offset` and `app_flash_offset`. A flasher should first detect the
+chip and revision, then select an exact role and family with a matching inclusive
+revision range, and verify the selected file's SHA-256 before any erase/write.
+Fail if detection fails, no image matches, multiple images match, or the matching
+artifact/manifest is absent. ESP32-P4's chip ID alone does not distinguish families.
+No forced flashing, eFuse changes or security changes are required.
+
+The P4 build hook checks the SDK selected by the compiler and regenerates the
+application and bootloader from their matching ELFs with explicit minimum and
+maximum revision headers. Packaging validates both image checksums/digests,
+SDK/header agreement and every merged component (bootloader at `0x2000`,
+partitions at `0x8000`, OTA data at `0xe000`, application at `0x10000`). The
+bootloader flash-header adjustment performed by esptool during merging is
+accounted for. Exported packages can be rechecked without the SDK using
+`--check-artifacts`; metadata inconsistent with their binary headers is rejected.
+
+Run the offline artifact-validator tests with:
+
+```text
+python -B -m unittest discover -s variants/meshsmith/tests -p test_p4_artifacts.py -v
+```
+
 ## Test before release
 
 Build success is not hardware verification. Record the manifest's source commit
@@ -77,6 +129,8 @@ and checksums for the files tested, then check each board:
 - Photon nRF52: battery operation, charging, low-voltage shutdown/wakeup and DFU.
 - EtherMesh companion: DHCP address, TCP port 5000, MeshCore client connection,
   messages, cable disconnect/reconnect and replacement of a connected client.
+- EtherMesh silicon: test boot, reset and power cycle separately on old P4 and
+  production P4 v3.2/302, using each target's matching merged image and manifest.
 - EtherMesh repeater: LoRa traffic, admin access, start OTA with the normal `start ota`
   command, browse the returned Ethernet URL, upload the application `.bin`, reboot
   and verify the version. OTA starts on request, not automatically at boot.
