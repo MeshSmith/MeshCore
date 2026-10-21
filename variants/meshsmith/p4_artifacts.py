@@ -128,10 +128,12 @@ def package_metadata(target, build_dir):
         raise RuntimeError("Image revision bounds do not match selected SDK")
     if bool(sdk["selects_rev_less_v3"]) != (variant == "esp32p4_es"):
         raise RuntimeError("Selected SDK has the wrong P4 silicon implementation")
-    return {"hardware": hardware, "images": {"application": app_header, "bootloader": boot_header},
-            "merged_components": components,
-            "build_inputs": {"sdkconfig_sha256": sdk["sha256"],
-                             "bootloader_elf_sha256": evidence["bootloader_elf_sha256"]}}
+    result = {"hardware": hardware, "images": {"application": app_header, "bootloader": boot_header},
+              "merged_components": components,
+              "build_inputs": {"sdkconfig_sha256": sdk["sha256"],
+                               "bootloader_elf_sha256": evidence["bootloader_elf_sha256"]}}
+    verify_metadata(target, {"schema_version": SCHEMA_VERSION, **result}, app, merged)
+    return result
 
 
 def verify_metadata(target, manifest, application, merged):
@@ -150,6 +152,10 @@ def verify_metadata(target, manifest, application, merged):
     for role, offset in OFFSETS.items():
         component = components[role]
         length = component.get("bytes", 0)
+        required = {"bootloader": boot_header["image_bytes"], "partitions": 0xC00,
+                    "boot_app0": 0x2000, "application": len(application)}[role]
+        if length != required:
+            raise RuntimeError(f"Incomplete {role} component length")
         end = offset + length
         limit = {"bootloader": 0x8000, "partitions": 0x9000,
                  "boot_app0": 0x10000, "application": len(merged)}[role]

@@ -103,6 +103,11 @@ Fail if detection fails, no image matches, multiple images match, or the matchin
 artifact/manifest is absent. ESP32-P4's chip ID alone does not distinguish families.
 No forced flashing, eFuse changes or security changes are required.
 
+Each target directory also contains `<target>-v1.18.0-manifest.json`, identical
+to its internal `manifest.json`. Use these unique names when attaching manifests
+alongside binaries as release assets; four files named `manifest.json` would
+collide. Packaging and `--check-artifacts` enforce byte-for-byte equality.
+
 The P4 build hook checks the SDK selected by the compiler and regenerates the
 application and bootloader from their matching ELFs with explicit minimum and
 maximum revision headers. Packaging validates both image checksums/digests,

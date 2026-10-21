@@ -39,8 +39,8 @@ def fixture(directory, target=NEW):
     minimum, maximum = (1, 199) if es else (301, 399)
     app = make_image(minimum, maximum, payload=b"app")
     boot = make_image(minimum, maximum, payload=b"bootloader")
-    parts = b"partition table"
-    boot_app = b"initial OTA selection"
+    parts = b"partition table".ljust(0xC00, b"\xff")
+    boot_app = b"initial OTA selection".ljust(0x2000, b"\xff")
     evidence = {
         "target": target,
         "board": "esp32-p4-evboard" if es else "esp32-p4_r3-evboard",
@@ -138,6 +138,14 @@ class PackageValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "partitions"):
             verify_metadata(NEW, self.metadata, self.app, tampered)
 
+    def test_shortened_component_claims_rejected(self):
+        for role in ("bootloader", "partitions", "boot_app0"):
+            tampered = copy.deepcopy(self.metadata)
+            offset = OFFSETS[role]
+            tampered["merged_components"][role].update(bytes=1, sha256=sha256(self.merged[offset:offset + 1]))
+            with self.assertRaisesRegex(RuntimeError, f"Incomplete {role}"):
+                verify_metadata(NEW, tampered, self.app, self.merged)
+
     def test_check_artifacts_rejects_manifest_metadata_tamper_even_with_valid_file_hashes(self):
         target_directory = self.directory / NEW
         target_directory.mkdir()
@@ -150,14 +158,27 @@ class PackageValidationTests(unittest.TestCase):
         manifest = {**self.metadata, "version": version, "target": NEW, "platform": "esp32",
                     "upstream_commit": "upstream", "source_commit": "source",
                     "source_dirty": False, "files": files}
-        (target_directory / "manifest.json").write_text(json.dumps(manifest))
+        def write_manifests():
+            text = json.dumps(manifest)
+            (target_directory / "manifest.json").write_text(text)
+            (target_directory / f"{NEW}-{version}-manifest.json").write_text(text)
+
+        write_manifests()
         config = {"version": version, "upstream_commit": "upstream"}
-        with patch.object(build, "git", return_value="source"):
+        with patch.object(build, "git", side_effect=lambda *args: "" if args[0] == "status" else "source"):
             build.verify_artifacts(config, [(NEW, "esp32")], self.directory)
             manifest["hardware"]["revision_max"] = 65535
-            (target_directory / "manifest.json").write_text(json.dumps(manifest))
+            write_manifests()
             with self.assertRaisesRegex(RuntimeError, "hardware metadata"):
                 build.verify_artifacts(config, [(NEW, "esp32")], self.directory)
+            (target_directory / f"{NEW}-{version}-manifest.json").write_text("{}")
+            with self.assertRaisesRegex(RuntimeError, "named manifest"):
+                build.verify_artifacts(config, [(NEW, "esp32")], self.directory)
+
+    def test_check_artifacts_rejects_uncommitted_source_edits(self):
+        with patch.object(build, "git", return_value=" M variants/ethermesh_1w/platformio.ini"):
+            with self.assertRaisesRegex(RuntimeError, "clean source tree"):
+                build.verify_artifacts({}, [], self.directory)
 
 
 if __name__ == "__main__":

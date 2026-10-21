@@ -117,19 +117,28 @@ def build_target(config, target, platform, jobs, output):
         "hardware_verified": False, "files": files,
         **p4_metadata,
     }
-    (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    manifest_text = json.dumps(manifest, indent=2) + "\n"
+    (output / "manifest.json").write_text(manifest_text, encoding="utf-8")
+    # Unique release-asset names keep the four EtherMesh manifests from colliding.
+    (output / f"{target}-{version}-manifest.json").write_text(manifest_text, encoding="utf-8")
     (output / "SHA256SUMS").write_text(
         "".join(f"{f['sha256']}  {f['name']}\n" for f in files), encoding="utf-8")
     print(f"Packaged {target}: {output}", flush=True)
 
 
 def verify_artifacts(config, selected, output):
+    if git("status", "--porcelain"):
+        raise RuntimeError("Artifact verification requires a clean source tree; commit changes and rebuild")
     commit = git("rev-parse", "HEAD")
     for target, platform in selected:
         if target.startswith("EtherMesh") and target not in P4_TARGETS:
             raise RuntimeError(f"EtherMesh target has no silicon compatibility definition: {target}")
         directory = output / target
-        manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+        manifest_bytes = (directory / "manifest.json").read_bytes()
+        named_manifest = directory / f"{target}-{config['version']}-manifest.json"
+        if named_manifest.read_bytes() != manifest_bytes:
+            raise RuntimeError(f"{target}: named manifest does not match manifest.json")
+        manifest = json.loads(manifest_bytes)
         expected = {"version": config["version"], "target": target, "platform": platform,
                     "upstream_commit": config["upstream_commit"], "source_commit": commit,
                     "source_dirty": False}

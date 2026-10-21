@@ -34,7 +34,9 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -Werror -I variants/meshsmith/tests/mocks -I src -I variants/ethermesh_1w variants/meshsmith/tests/test_ethermesh_tcp.cpp -o /tmp/meshsmith-tcp-test
           /tmp/meshsmith-tcp-test
       - name: Verify upstream isolation and build board firmware
-        run: python variants/meshsmith/build.py --board ${{ matrix.board }}
+        run: |
+          python variants/meshsmith/build.py --board ${{ matrix.board }}
+          python variants/meshsmith/build.py --board ${{ matrix.board }} --check-artifacts
       - uses: actions/upload-artifact@v7
         with:
           name: meshsmith-${{ matrix.board }}-${{ github.sha }}

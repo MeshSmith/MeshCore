@@ -9,6 +9,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import struct
 import subprocess
 
 Import("env")
@@ -65,12 +66,26 @@ def constrain_image(source, target, env):
                "elf2image", "--flash-mode", env.subst("${__get_board_flash_mode(__env__)}"),
                "--flash-freq", env.subst("${__get_board_f_image(__env__)}"),
                "--flash-size", board.get("upload.flash_size", "4MB"),
-               "--min-rev-full", str(minimum), "--max-rev-full", str(maximum),
-               "-o", str(output_path), str(source_path)]
+               "--min-rev-full", str(minimum), "--max-rev-full", str(maximum)]
+    if output_path.name != "bootloader.bin":
+        # Arduino adds this to the application builder after creating it.
+        command += ["--elf-sha256-offset", "0xb0"]
+    command += ["-o", str(output_path), str(source_path)]
     subprocess.run(command, check=True)
-    # The platform finalizes the partition-derived application offset after
-    # loading extra scripts, so capture it at action execution time.
-    evidence["app_offset"] = int(env.subst("$ESP32_APP_OFFSET"), 0)
+    if output_path.name == "bootloader.bin":
+        return
+    # Bootloader conversion runs before the platform's size action finalizes
+    # ESP32_APP_OFFSET. Use the actual generated partition table after the app
+    # links, independently checking the first application partition's offset.
+    partition_data = (build_dir / "partitions.bin").read_bytes()
+    application_offsets = []
+    for position in range(0, len(partition_data) - 31, 32):
+        magic, part_type, _subtype, offset = struct.unpack_from("<HBBI", partition_data, position)
+        if magic == 0x50AA and part_type == 0:
+            application_offsets.append(offset)
+    if not application_offsets:
+        raise RuntimeError("Generated partition table has no application partition")
+    evidence["app_offset"] = min(application_offsets)
     build_dir.mkdir(parents=True, exist_ok=True)
     (build_dir / "p4-build.json").write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
 
