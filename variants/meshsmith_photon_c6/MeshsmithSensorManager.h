@@ -44,6 +44,7 @@ class MeshsmithSensorManager : public SensorManager {
   uint8_t _active_sensor_count = 0;
   bool _gps_detected = false;
   bool _gps_active = false;
+  bool _gps_sample_valid = false;
   bool _i2c_ready = false;
   bool _i2c_fault = false;
   bool _fuel_gauge_detected = false;
@@ -69,16 +70,16 @@ class MeshsmithSensorManager : public SensorManager {
 
   void stopGPS() {
     _gps_active = false;
+    _gps_sample_valid = false;
     _location->stop();
   }
 
   void beginGPS() {
-    Serial1.setPins(PIN_GPS_TX, PIN_GPS_RX);
-#ifdef GPS_BAUD_RATE
-    Serial1.begin(GPS_BAUD_RATE);
-#else
-    Serial1.begin(9600);
-#endif
+    // A single 115200 baud GPS burst can exceed the default 256-byte RX buffer.
+    // Set the buffer before begin(). The pin names are from the GPS perspective:
+    // GPS TX goes to the C6 RX (GPIO17), GPS RX to the C6 TX (GPIO16).
+    Serial1.setRxBufferSize(4096);
+    Serial1.begin(GPS_BAUD_RATE, SERIAL_8N1, PIN_GPS_TX, PIN_GPS_RX);
 
     startGPS();
     delay(1000);
@@ -405,7 +406,7 @@ public:
   bool querySensors(uint8_t requester_permissions, CayenneLPP& telemetry) override {
     bool wrote = false;
 
-    if ((requester_permissions & TELEM_PERM_LOCATION) && _gps_active) {
+    if ((requester_permissions & TELEM_PERM_LOCATION) && _gps_sample_valid) {
       telemetry.addGPS(TELEM_CHANNEL_SELF, node_lat, node_lon, node_altitude);
       wrote = true;
     }
@@ -429,6 +430,7 @@ public:
 
     if (_gps_active) {
       _location->loop();
+      if (!_location->isValid()) _gps_sample_valid = false;
     }
 
     if (_gps_active && millis() > next_gps_update) {
@@ -436,6 +438,7 @@ public:
         node_lat = ((double)_location->getLatitude()) / 1000000.0;
         node_lon = ((double)_location->getLongitude()) / 1000000.0;
         node_altitude = ((double)_location->getAltitude()) / 1000.0;
+        _gps_sample_valid = true;
       }
       next_gps_update = millis() + (_gps_update_interval_sec * 1000);
     }
