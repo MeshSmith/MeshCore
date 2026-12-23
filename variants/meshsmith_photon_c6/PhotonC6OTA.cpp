@@ -84,15 +84,16 @@ bool XiaoC6Board::startOTAUpdate(const char* id, char reply[]) {
           failUpload(request, "MD5 parameter missing");
           return;
         }
-        if (!Update.setMD5(request->getParam("MD5", true)->value().c_str())) {
-          failUpload(request, "MD5 parameter invalid");
-          return;
-        }
         if (!Update.begin(UPDATE_SIZE_UNKNOWN, filename == "filesystem" ? U_SPIFFS : U_FLASH)) {
           failUpload(request, "OTA could not begin");
           return;
         }
         upload = request;
+        // Arduino-ESP32 3.3.8 clears the expected digest in Update.begin().
+        if (!Update.setMD5(request->getParam("MD5", true)->value().c_str())) {
+          failUpload(request, "MD5 parameter invalid");
+          return;
+        }
         request->onDisconnect([request]() {
           if (upload == request) {
             Update.abort();
